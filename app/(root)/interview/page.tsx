@@ -1,15 +1,17 @@
 import Agent from '@/components/Agent'
 import { getCurrentUser } from '@/lib/actions/auth.action'
+import { redirect } from 'next/navigation'
 import React from 'react'
 
 const page = async () => {
   const user = await getCurrentUser();
-  const username = user?.name || "User";
-  console.log("Current User in interview page:", user)
+  if (!user) redirect("/sign-in");
+
+  const username = user.name || "User";
   return (
     <>
         <h3>Interview Generation</h3>
-        <Agent userName={username} userId={user?.id} type="generate" />
+        <Agent userName={username} userId={user.id} type="generate" />
     </>
   )
 }

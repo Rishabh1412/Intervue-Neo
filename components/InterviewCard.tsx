@@ -2,15 +2,8 @@ import React from "react";
 import dayjs from "dayjs";
 import Image from "next/image";
 import Link from "next/link";
-import { getRandomInterviewCover } from "@/utils";
 import DisplayTextIcons from "./DisplayTextIcons";
 import { getFeedbackInterviewId } from "@/lib/actions/general.action";
-
-interface Feedback {
-  totalScore?: number;
-  finalAssessment?: string;
-  createdAt?: string | Date;
-}
 
 interface InterviewCardProps {
   id: string;
@@ -19,6 +12,7 @@ interface InterviewCardProps {
   type: string;
   techstack?: string[];
   createdAt?: string | Date;
+  coverImage?: string;
 }
 
 const InterviewCard = async ({
@@ -28,59 +22,77 @@ const InterviewCard = async ({
   type,
   techstack,
   createdAt,
+  coverImage,
 }: InterviewCardProps) => {
   const feedback =
     userId && id
       ? await getFeedbackInterviewId({ interviewId: id, userId })
-      : null; // Replace with actual feedback data when available
+      : null;
   const normalizedType = /mix/gi.test(type) ? "Mixed" : type;
-  const formattedDate = dayjs(
-    feedback?.createdAt || createdAt || Date.now()
-  ).format("MMM D, YYYY");
+  const date = feedback?.createdAt || createdAt;
+  const formattedDate = date ? dayjs(date).format("MMM D, YYYY") : "Date unavailable";
 
   return (
-    <div className="card-border w-[360px] max-sm:w-full min-h-96">
-      <div className="card-interview relative p-4">
-        <div className="absolute top-0 right-0 w-fit px-4 py-2 bg-light-600 rounded-bl-lg">
-          <p className="badge-text">{normalizedType}</p>
+    <div style={{
+      width: '360px',
+      borderRadius: '20px',
+      border: '1px solid rgba(255,255,255,0.08)',
+      overflow: 'hidden',
+      transition: 'all 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94)',
+      background: 'rgba(28, 28, 30, 0.6)',
+      backdropFilter: 'blur(40px)',
+      WebkitBackdropFilter: 'blur(40px)',
+    }} className="max-sm:!w-full hover:!border-[rgba(255,255,255,0.15)] hover:!shadow-[0_8px_40px_rgba(0,0,0,0.3)] hover:!translate-y-[-2px]">
+      <div className="card-interview relative p-6">
+        <div style={{
+          position: 'absolute',
+          top: '12px',
+          right: '12px',
+          padding: '4px 12px',
+          borderRadius: '100px',
+          background: 'rgba(255,255,255,0.08)',
+          backdropFilter: 'blur(20px)',
+          WebkitBackdropFilter: 'blur(20px)',
+          border: '1px solid rgba(255,255,255,0.06)',
+        }}>
+          <p className="badge-text" style={{ color: 'rgba(255,255,255,0.7)', fontSize: '11px', letterSpacing: '0.02em' }}>{normalizedType}</p>
         </div>
 
         <Image
-          src={getRandomInterviewCover()}
+          src={coverImage || "/covers/adobe.png"}
           alt="cover image"
           width={90}
           height={90}
           className="rounded-full object-fit size-[90px]"
           priority
+          style={{ border: '2px solid rgba(255,255,255,0.08)' }}
         />
 
-        <h3 className="mt-5 capitalize">{role} Interview</h3>
+        <h3 className="mt-5 capitalize" style={{ fontSize: '20px', fontWeight: 600 }}>{role} Interview</h3>
 
         <div className="flex flex-wrap gap-5 mt-3">
           <div className="flex flex-row gap-2 items-center">
-            <Image src="/calendar.svg" alt="calendar" width={22} height={22} priority/>
-            <p>{formattedDate}</p>
+            <Image src="/calendar.svg" alt="calendar" width={18} height={18} priority style={{ opacity: 0.5 }} />
+            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)' }}>{formattedDate}</p>
           </div>
-
           <div className="flex flex-row gap-2 items-center">
-            <Image src="/star.svg" alt="star" width={22} height={22} priority/>
-            <p>{feedback?.totalScore || "---"}/100</p>
+            <Image src="/star.svg" alt="star" width={18} height={18} priority style={{ opacity: 0.5 }} />
+            <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)' }}>{feedback?.totalScore || "---"}/100</p>
           </div>
         </div>
 
-        <p className="line-clamp-2 mt-5">
-          {feedback?.finalAssessment ||
-            "Feedback will be available after you complete the interview."}
+        <p className="line-clamp-2 mt-5" style={{ fontSize: '14px', color: 'rgba(255,255,255,0.45)', lineHeight: 1.6 }}>
+          {feedback?.finalAssessment || "Feedback will be available after you complete the interview."}
         </p>
-        <div className="flex flex-row items-center justify-between">
+        <div className="flex flex-row items-center justify-between mt-2">
           <DisplayTextIcons techstack={techstack || []} />
-          <div className="btn-primary flex items-center">
-            <Link
-              href={feedback ? `/interview/${id}/feedback` : `/interview/${id}`}
-            >
-              {feedback ? "Check Feedback" : "View Interview"}
-            </Link>
-          </div>
+          <Link
+            href={feedback ? `/interview/${id}/feedback` : `/interview/${id}`}
+            className="btn-primary flex items-center"
+            style={{ fontSize: '13px', padding: '8px 18px', minHeight: 'auto' }}
+          >
+            {feedback ? "Check Feedback" : "View Interview"}
+          </Link>
         </div>
       </div>
     </div>

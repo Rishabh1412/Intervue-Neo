@@ -6,27 +6,17 @@ interface TechIconProps {
   techstack: string[];
 }
 
-const DisplayTextIcons = async ({ techstack }: TechIconProps) => {
-  const techIcons = await getTechLogos(techstack);
-
+const DisplayTextIcons = ({ techstack }: TechIconProps) => {
+  const techIcons = getTechLogos(techstack);
   return (
-    <div className="flex flex-row gap-2">
-      {techIcons.slice(0, 3).map(({ tech, url },index) => (
-        <div
-          key={tech}
-          className={cn("relative group border-l-1 border-dark-100 bg-dark-300 rounded-full p-2 flex items-center shadow-2xs justify-center",index>=1 ? "-ml-5" :"")}
-        >
-          <span className="tech-tooltip absolute bottom-full mb-1 text-xs bg-gray-700 text-white px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition">
-            {tech}
-          </span>
-          <Image
-            src={url}
-            alt={tech}
-            width={20}
-            height={20}
-            className="size-5  object-contain"
-            priority
-          />
+    <div className="flex flex-row gap-1">
+      {techIcons.slice(0, 3).map(({ tech, url }, index) => (
+        <div key={tech}
+          className={cn("relative group rounded-full p-1.5 flex items-center justify-center", index >= 1 ? "-ml-3" : "")}
+          style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)',
+            backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}>
+          <span className="tech-tooltip">{tech}</span>
+          <Image src={url} alt={tech} width={18} height={18} className="size-[18px] object-contain" priority />
         </div>
       ))}
     </div>

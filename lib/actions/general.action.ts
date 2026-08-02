@@ -5,59 +5,87 @@ import { db } from "@/firebase/admin";
 import { google } from "@ai-sdk/google";
 import { generateObject } from "ai";
 
+const sortNewestFirst = (interviews: Interview[]) =>
+  interviews.sort(
+    (first, second) =>
+      new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime()
+  );
+
 export async function getInterviewsByUserId(
   userId: string
-): Promise<Interview[] | null> {
+): Promise<Interview[]> {
   const interviews = await db
     .collection("interviews")
     .where("userId", "==", userId)
-    .orderBy("createdAt", "desc")
     .get();
-  return interviews.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  })) as Interview[];
+
+  return sortNewestFirst(
+    interviews.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as Interview)
+  );
 }
 
 export async function getLatestInterviews(
   params: GetLatestInterviewsParams
-): Promise<Interview[] | null> {
+): Promise<Interview[]> {
   const { userId, limit = 20 } = params;
 
+  // Use only Firestore's automatic single-field index. Sorting after retrieval
+  // avoids a deployment-blocking composite index requirement.
   const interviews = await db
     .collection("interviews")
-    .orderBy("createdAt", "desc")
     .where("finalized", "==", true)
-    .where("userId", "!=", userId)
-    .limit(limit)
     .get();
 
-  return interviews.docs.map((doc) => ({
-    id: doc.id,
-    ...doc.data(),
-  })) as Interview[];
+  return sortNewestFirst(
+    interviews.docs
+      .map((doc) => ({ id: doc.id, ...doc.data() }) as Interview)
+      .filter((interview) => interview.userId !== userId)
+  ).slice(0, limit);
 }
 
-export async function getInterviewsById(id: string): Promise<Interview | null> {
-  const interviews = await db.collection("interviews").doc(id).get();
+export async function getInterviewsById(
+  id: string,
+  userId?: string
+): Promise<Interview | null> {
+  const interview = await db.collection("interviews").doc(id).get();
 
-  return interviews.data() as Interview | null;
+  if (!interview.exists) return null;
+
+  const data = interview.data() as Omit<Interview, "id">;
+  if (userId && data.userId !== userId) return null;
+
+  return { id: interview.id, ...data };
+}
+
+export async function getInterviewForTaking(
+  id: string
+): Promise<Interview | null> {
+  const interview = await db.collection("interviews").doc(id).get();
+
+  if (!interview.exists) return null;
+
+  return { id: interview.id, ...interview.data() } as Interview;
 }
 
 export async function createFeedback(params: CreateFeedbackParams) {
   const { interviewId, userId, transcript } = params;
 
   try {
+    if (transcript.length === 0) {
+      return { success: false, message: "No interview transcript was recorded." };
+    }
+
+    const existingFeedback = await getFeedbackInterviewId({ interviewId, userId });
+    if (existingFeedback) {
+      return { success: true, feedbackId: existingFeedback.id };
+    }
+
     const formattedTranscript = transcript
       .map(
         (sentence: { role: string; content: string }) =>
           `- ${sentence.role}: ${sentence.content}\n`
       )
       .join("");
-    console.log("Formatted Transcript:", formattedTranscript);
-    console.log("Generating feedback with transcript length:", formattedTranscript.length);
-    console.log("Object generating");
-
     const {
       object: {
         totalScore,
@@ -67,13 +95,8 @@ export async function createFeedback(params: CreateFeedbackParams) {
         finalAssessment,
       },
     } = await generateObject({
-      // --- FIX IS HERE ---
-      // 1. Use the newer, more reliable model
-      model: google("gemini-2.0-flash-001"), 
-      // 2. REMOVED the 'structuredOutputs: false' line
-      // --- END FIX ---
-
-      schema: feedbackSchema, // Make sure this is a valid Zod schema
+      model: google("gemini-2.0-flash-001"),
+      schema: feedbackSchema,
       prompt: `
         You are an AI interviewer analyzing a mock interview. Your task is to evaluate the candidate based on structured categories. Be thorough and detailed in your analysis. Don't be lenient with the candidate. If there are mistakes or areas for improvement, point them out.
         Transcript:
@@ -90,8 +113,6 @@ export async function createFeedback(params: CreateFeedbackParams) {
         "You are a professional interviewer analyzing a mock interview. Your task is to evaluate the candidate based on structured categories",
     });
     
-    console.log("Generated feedback:", { totalScore, categoryScores, strengths, areasForImprovement, finalAssessment });
-
     const feedback = await db.collection("feedback").add({
       interviewId,
       userId,
@@ -107,11 +128,11 @@ export async function createFeedback(params: CreateFeedbackParams) {
       success: true,
       feedbackId: feedback.id,
     };
-  } catch (err) {
-    console.log("Error creating feedback", err);
+  } catch (err: any) {
+    console.error("Error creating feedback:", err);
     return {
       success: false,
-      message: "Could not create feedback. Please try again later.",
+      message: err?.message || "Could not create feedback. Please try again later.",
     };
   }
 }
@@ -128,7 +149,7 @@ export async function getFeedbackInterviewId(
     .limit(1)
     .get();
 
-    if(feedback.empty) return null;
+    if (feedback.empty) return null;
 
     const feedbackDoc = feedback.docs[0];
 

@@ -6,6 +6,23 @@ Intervue is a smart web application built with **Next.js** and **Firebase** desi
 
 This project uses a modern tech stack, including **Firebase Authentication (Email/Password)** for user management and **Vapi** for a seamless, voice-first user experience.
 
+## Configuration
+
+Copy `.env.example` to `.env.local` and supply values from your Firebase, Vapi, and Google AI projects. Client Firebase variables intentionally use the `NEXT_PUBLIC_` prefix because Firebase needs them in the browser; never add an Admin private key or Google AI key with that prefix.
+
+The application uses the same configuration keys in development and production. Use `.env.local` only for local development and set the identical variable names in your deployment provider. Firebase Admin credentials are server-only.
+
+## Deployment
+
+This is a standard Next.js application and can be deployed to Vercel with the repository root as the project root:
+
+1. Use Node.js 20.9 or later.
+2. Add every variable from `.env.example` in the provider's environment settings.
+3. Configure the Vapi workflow's API-request node to call `https://<your-domain>/api/vapi/generate` after deployment (or `http://localhost:3000/api/vapi/generate` for local workflow testing).
+4. Run `npm run build`, then start with `npm run start` when deploying outside Vercel.
+
+No URL is hard-coded in the application. The session cookie automatically enables the `Secure` attribute when `NODE_ENV=production`.
+
 ## ✨ Features
 
 * **Firebase Authentication:** Secure user sign-up and login with Email & Password.

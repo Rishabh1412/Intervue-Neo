@@ -2,6 +2,34 @@ import {generateText} from "ai";
 import { google } from "@ai-sdk/google";
 import {getRandomInterviewCover} from "@/utils";
 import {db} from "@/firebase/admin";
+import { z } from "zod";
+import { revalidatePath } from "next/cache";
+
+const generateInterviewSchema = z.object({
+    type: z.string().trim().min(1).max(100).optional().or(z.any()),
+    role: z.string().trim().min(1).max(200).optional().or(z.any()),
+    level: z.string().trim().min(1).max(100).optional().or(z.any()),
+    techstack: z.any(),
+    amount: z.coerce.number().int().min(1).max(20).optional().or(z.any()),
+    userid: z.string().trim().min(1).max(128).optional().or(z.any()),
+    userId: z.string().trim().min(1).max(128).optional().or(z.any()),
+});
+
+const questionsSchema = z.array(z.string().trim().min(1)).min(1).max(20);
+
+const parseQuestions = (text: string) => {
+    try {
+        const match = text.match(/\[([\s\S]*?)\]/);
+        if (match) {
+            const json = match[0];
+            return questionsSchema.parse(JSON.parse(json));
+        }
+        throw new Error("No JSON array found in response");
+    } catch (e) {
+        console.error("Failed to parse questions:", text);
+        return [];
+    }
+};
 
 export async function GET(){
     return Response.json({
@@ -13,11 +41,39 @@ export async function GET(){
 }
 
 export async function POST(req: Request){
-    const {type,role,level,techstack,amount,userid } = await req.json();
-    console.log("Generating interview questions for:", {type,role,level,techstack,amount,userid });
     try{
+        const body: any = await req.json();
+        console.log("=== VAPI WEBHOOK BODY ===");
+        console.dir(body, { depth: null });
+        
+        let args = body;
+        let toolCallId = undefined;
+        
+        if (body?.message?.analysis?.structuredData) {
+            args = body.message.analysis.structuredData;
+        } else if (body?.message?.type === "tool-calls" && body?.message?.toolWithToolCallList?.length > 0) {
+            const toolCall = body.message.toolWithToolCallList[0].toolCall;
+            args = toolCall.function.arguments;
+            toolCallId = toolCall.id;
+        } else if (body?.message?.call) {
+            args = body.message.call;
+        }
+
+        console.log("Extracted args:", args);
+
+        const parsed = generateInterviewSchema.parse(args || {});
+        const type = parsed.type || "General";
+        const role = parsed.role || "Software Engineer";
+        const level = parsed.level || "Mid";
+        const techstack = parsed.techstack || "React, Node.js";
+        const amount = parsed.amount || 5;
+        
+        // Try to get userid from args, fallback to Vapi variableValues, then fallback to "unknown"
+        const variableValues = body?.message?.call?.variableValues || {};
+        const userid = parsed.userid || parsed.userId || variableValues.userid || variableValues.userId || "unknown";
+        
         const { text: questions } = await generateText({
-            model: google("gemini-2.0-flash-001"),
+            model: google("gemini-2.5-flash"),
             prompt: `Prepare questions for a job interview.
         The job role is ${role}.
         The job experience level is ${level}.
@@ -32,22 +88,41 @@ export async function POST(req: Request){
         Thank you! <3
     `,
         });
+        
+        let techStackArray = [];
+        if (Array.isArray(techstack)) {
+            techStackArray = techstack;
+        } else if (typeof techstack === 'string') {
+            techStackArray = techstack.split(",");
+        }
+
         const interview = {
-            role: role,
-            type: type,
-            level: level,
-            techstack: techstack.split(","),
-            questions: JSON.parse(questions),
+            role,
+            type,
+            level,
+            techstack: techStackArray,
+            questions: parseQuestions(questions),
             userId: userid,
             finalized: true,
             coverImage: getRandomInterviewCover(),
             createdAt: new Date().toISOString(),
         };
-        console.log("Generated Interview Questions:", questions);
         await db.collection('interviews').add(interview);
-        return  Response.json({success: true,data:interview}, {status :200});
+        
+        revalidatePath("/");
+        
+        if (toolCallId) {
+            return Response.json({
+                results: [{
+                    toolCallId,
+                    result: "Interview generated successfully."
+                }]
+            }, {status: 200});
+        }
+        
+        return Response.json({success: true,data:interview}, {status :200});
     }catch(err){
-        console.log(err);
-        return Response.json({success: false, error: err},{status:500});
+        console.error("Error in /api/vapi/generate:", err);
+        return Response.json({success: false, error: "Internal Server Error"},{status:400});
     }
 }

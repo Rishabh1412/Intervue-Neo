@@ -4,9 +4,15 @@ import { db,auth } from "@/firebase/admin";
 import { cookies } from "next/headers";
 
 const ONE_WEEK_IN_MS = 7 * 24 * 60 * 60 * 1000;
+const ONE_WEEK_IN_SECONDS = ONE_WEEK_IN_MS / 1000;
+
+const getErrorCode = (error: unknown) =>
+    typeof error === "object" && error !== null && "code" in error
+        ? String(error.code)
+        : undefined;
 
 export async function signUp(params:SignUpParams) {
-    const { uid, name, email, password } = params;
+    const { uid, name, email } = params;
 
     try{
         const userRecord = await db.collection('users').doc(uid).get();
@@ -25,10 +31,10 @@ export async function signUp(params:SignUpParams) {
             message: "Account created successfully. Please login."
         }
 
-    }catch(err: any){
+    }catch(err: unknown){
         console.log("Error creating a user", err);
 
-        if(err.code === 'auth/email-already-exists'){
+        if(getErrorCode(err) === 'auth/email-already-exists'){
             return {
                 success:false,
                 message: "This email is already in use. Please login instead."
@@ -46,20 +52,17 @@ export async function signIn(params:SignInParams) {
     const {email,idToken} = params;
 
     try{
-        const userRecord = await auth.getUserByEmail(email);
-        if(!userRecord){
-            return {
-                succes:false,
-                message:" No user found with this email. Please sign up first."
-            }
-        }
+        await auth.getUserByEmail(email);
         await setSessionCookie(idToken);
-    }catch(err:any){
+        return { success: true };
+    }catch(err: unknown){
         console.log("Error signing in a user", err);
 
         return {
-            succes:false,
-            message:" Could not sign in. Please try again later."
+            success:false,
+            message: getErrorCode(err) === "auth/user-not-found"
+                ? "No user found with this email. Please sign up first."
+                : "Could not sign in. Please try again later."
         }
     }
 }
@@ -72,7 +75,7 @@ export async function setSessionCookie(idToken: string){
     })
 
     cookieStore.set('session',sessionCookie,{
-        maxAge: ONE_WEEK_IN_MS,
+        maxAge: ONE_WEEK_IN_SECONDS,
         httpOnly:true,
         secure: process.env.NODE_ENV === 'production',
         path:'/',
@@ -109,4 +112,9 @@ export async function isAuthenticated() {
     const user =await getCurrentUser();
 
     return !!user;
+}
+
+export async function logout() {
+    const cookieStore = await cookies();
+    cookieStore.delete('session');
 }
