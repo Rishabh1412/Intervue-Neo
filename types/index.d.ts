@@ -1,6 +1,7 @@
 interface Feedback {
   id: string;
   interviewId: string;
+  userId: string;
   totalScore: number;
   categoryScores: Array<{
     name: string;
@@ -12,6 +13,7 @@ interface Feedback {
   finalAssessment: string;
   createdAt: string;
 }
+
 
 interface Interview {
   id: string;
