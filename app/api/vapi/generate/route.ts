@@ -105,9 +105,9 @@ export async function POST(req: Request){
         
         console.log("[STEP 4] Parsed values:", { type, role, level, techstack, amount, userid });
 
-        console.log("[STEP 5] Calling Gemini (gemini-2.0-flash) to generate questions...");
+        console.log("[STEP 5] Calling Gemini (gemini-2.5-flash) to generate questions...");
         const { text: questions } = await generateText({
-            model: google("gemini-2.0-flash"),
+            model: google("gemini-2.5-flash"),
             prompt: `Prepare questions for a job interview.
         The job role is ${role}.
         The job experience level is ${level}.
